@@ -1,0 +1,20 @@
+[tools]
+go = "1.27.4"
+actionlint = "1.7.12"
+
+[tasks.check]
+description = "Everything CI runs; CI runs this task, so this is the only list"
+depends = ["fmt", "vet", "test", "build", "lint:workflows"]
+
+[tasks.fmt]
+description = "Fail on unformatted Go files"
+run = 'test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }'
+[tasks.vet]
+run = "go vet ./..."
+[tasks.test]
+run = "go test -race ./..."
+[tasks.build]
+run = "CGO_ENABLED=0 go build -o /dev/null ."
+[tasks."lint:workflows"]
+description = "Lint GitHub Actions workflows"
+run = "actionlint"

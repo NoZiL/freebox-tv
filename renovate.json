@@ -1,0 +1,25 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended", "helpers:pinGitHubActionDigests", "docker:pinDigests"],
+  "minimumReleaseAge": "3 days",
+  "postUpdateOptions": ["gomodTidy"],
+  "packageRules": [
+    {
+      "description": "the go directive, the golang image and mise's go move together",
+      "matchPackageNames": ["go", "golang"],
+      "groupName": "go toolchain"
+    },
+    {
+      "description": "GitHub Actions bumps touch the same workflow files; one PR avoids serial rebases",
+      "matchManagers": ["github-actions"],
+      "matchUpdateTypes": ["minor", "patch", "digest", "pin"],
+      "groupName": "github actions",
+      "automerge": true
+    },
+    {
+      "description": "gortsplib is the stream relay; keep a human review and a test against a real Freebox",
+      "matchPackageNames": ["github.com/bluenviron/gortsplib/**"],
+      "automerge": false
+    }
+  ]
+}

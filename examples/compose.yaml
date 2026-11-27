@@ -1,0 +1,15 @@
+services:
+  freebox-tv:
+    image: ghcr.io/nozil/freebox-tv:latest
+    network_mode: host # required: the Freebox RTSP is UDP-only, Docker NAT drops its RTP
+    environment:
+      FREEBOX_HOST: mafreebox.freebox.fr
+      # optional, only for the channels in FALLBACK_CHANNELS (TF1 and M6 groups by default)
+      FALLBACK_M3U: https://iptv-org.github.io/iptv/countries/fr.m3u
+    restart: unless-stopped
+
+  jellyfin:
+    image: jellyfin/jellyfin:latest
+    ports: ["8096:8096"]
+    extra_hosts:
+      - "host.docker.internal:host-gateway" # tuner: http://host.docker.internal:8765/playlist.m3u

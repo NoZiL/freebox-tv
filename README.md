@@ -1,0 +1,104 @@
+# freebox-tv
+
+Freebox TV in Jellyfin (or any client that takes an M3U tuner and an XMLTV guide). One small
+container (about 11 MB, about 25 MB of RAM) on the same LAN as the Freebox serves:
+
+| Endpoint | What |
+|---|---|
+| `/playlist.m3u` | Channels you can watch, with Freebox numbers, names and logos, best quality only (hd > auto > sd > ld) |
+| `/epg.xml` | XMLTV guide built from the Freebox's own EPG (3 days by default), keyed to the playlist's `tvg-id` |
+| `/stream/<namespace>/<service>` | Live channel as HTTP MPEG-TS, relayed from the Freebox's RTSP |
+| `/img/...` | Channel logos and programme pictures, proxied from the Freebox |
+| `/status` | Lineup size, guide age, running relays and viewers (JSON) |
+| `/health` | Liveness |
+
+## Why a relay
+
+The Freebox's `playlist.m3u` lists RTSP URLs that only work over **UDP**: the box answers `461
+Unsupported Transport` to RTSP over TCP. Inside a Docker bridge network, the RTP packets the
+box sends back are dropped by NAT, so Jellyfin hangs on "Waiting before probing the live
+stream". freebox-tv runs with `network_mode: host`, receives the UDP itself, and serves plain
+HTTP that any container can reach.
+
+The box sends MPEG-TS inside RTP (payload type 33, RFC 2250), so the relay only unwraps it
+([gortsplib](https://github.com/bluenviron/gortsplib)): no ffmpeg, no remux, every audio track and
+the teletext kept. Viewers of the same channel share one RTSP session, kept 10 s after the
+last one leaves so Jellyfin's probe-then-play doesn't open it twice.
+
+## TF1 and M6 groups
+
+The Freebox lists TF1, M6, W9, TMC, TFX, LCI, TF1 Séries Films and 6ter as available, but gives
+no stream for them: those groups refuse multiposte. With `FALLBACK_M3U` set, freebox-tv takes
+only those channels from an external playlist (for example
+[iptv-org](https://github.com/iptv-org/iptv)'s `countries/fr.m3u`), checks each candidate
+stream answers, and puts the first live one under the Freebox number, logo and guide.
+
+`FALLBACK_CHANNELS` is the allowlist and defaults to those eight free-to-air channels. Pay
+channels found in public playlists are pirated streams; don't add them. Fallback streams are
+third-party URLs that can disappear or start asking for tokens at any time; the lineup is
+rebuilt every 15 minutes and drops dead ones. An antenna and a DVB-T tuner remain the reliable
+way to get these channels.
+
+## Run it
+
+```yaml
+services:
+  freebox-tv:
+    image: ghcr.io/nozil/freebox-tv:latest
+    network_mode: host # required: the Freebox RTSP is UDP-only
+    environment:
+      FALLBACK_M3U: https://iptv-org.github.io/iptv/countries/fr.m3u # optional
+    restart: unless-stopped
+
+  jellyfin:
+    # ...
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+```
+
+In Jellyfin: **Dashboard → Live TV**
+
+1. Tuner device: type **M3U Tuner**, URL `http://host.docker.internal:8765/playlist.m3u`.
+2. TV guide data provider: **XMLTV**, file or URL `http://host.docker.internal:8765/epg.xml`.
+3. Run **Refresh Guide** once (scheduled tasks); the first 24 h of guide are ready within a minute of startup.
+
+Use the address Jellyfin reaches freebox-tv by in both URLs: the playlist and guide reuse the
+request's `Host` for stream, logo and picture links.
+
+## Configuration
+
+| Variable | Default | |
+|---|---|---|
+| `FREEBOX_HOST` | `mafreebox.freebox.fr` | Freebox address (an IP avoids depending on its DNS) |
+| `PORT` / `LISTEN_ADDR` | `8765` / `:8765` | HTTP listen address; `LISTEN_ADDR` wins (e.g. `127.0.0.1:8765`) |
+| `BOUQUET_ID` | first bouquet | Freebox TV bouquet |
+| `FALLBACK_M3U` | unset | Playlist for channels the box doesn't relay; unset disables the fallback |
+| `FALLBACK_CHANNELS` | `TF1,M6,W9,TMC,TFX,LCI,TF1 Séries Films,6ter` | Channels allowed to use it, by Freebox name |
+| `EPG_DAYS` | `3` | Days of guide |
+| `EPG_PACING` | `4s` | Pause between EPG calls; the box answers 429 to bursts |
+| `EPG_REFRESH` | `3h` | Guide rebuild interval |
+| `LINEUP_REFRESH` | `15m` | Channel list (and fallback check) rebuild interval |
+| `STREAM_LINGER` | `10s` | How long a relay stays open after its last viewer |
+| `LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error` |
+
+## Limits
+
+- Host networking means the HTTP port is reachable from the LAN. The content is the Freebox's
+  own LAN service, but bind `LISTEN_ADDR` to a specific address if that matters to you.
+- The Freebox serves a limited number of simultaneous streams.
+- Only the unauthenticated Freebox TV API is used; nothing is paired with the box.
+- Built against Freebox OS API v16 (Freebox Ultra).
+
+## Develop
+
+```sh
+mise install       # go, actionlint
+mise run check     # vet, test, build, lint workflows: what CI runs
+go run . # against your Freebox, on the host network
+```
+
+A `v*` tag publishes `ghcr.io/nozil/freebox-tv` for linux/amd64 and linux/arm64.
+
+## License
+
+MIT
