@@ -65,6 +65,19 @@ In Jellyfin: **Dashboard → Live TV**
 Use the address Jellyfin reaches freebox-tv by in both URLs: the playlist and guide reuse the
 request's `Host` for stream, logo and picture links.
 
+### Without Docker (macOS, Windows, Linux)
+
+Docker Desktop on macOS and Windows runs containers in a VM, where the Freebox's UDP stream is
+not known to arrive: run the native binary instead. Download the archive for your system from
+the [releases](https://github.com/nozil/freebox-tv/releases), then run `freebox-tv` (or
+`freebox-tv.exe`) on a machine on the Freebox LAN. Configuration is the same environment
+variables. Point Jellyfin at `http://<that machine>:8765/playlist.m3u` and `/epg.xml`.
+
+- Windows: allow freebox-tv through the firewall when asked (private networks); the stream
+  arrives as incoming UDP.
+- macOS: the binary isn't signed. Run `xattr -d com.apple.quarantine freebox-tv` once, and allow
+  incoming connections if the firewall asks.
+
 ## Configuration
 
 | Variable | Default | |
@@ -92,12 +105,14 @@ request's `Host` for stream, logo and picture links.
 ## Develop
 
 ```sh
-mise install       # go, actionlint
-mise run check     # vet, test, build, lint workflows: what CI runs
+mise install            # go, actionlint, goreleaser
+mise run check          # vet, test, build, lint workflows and release config: what CI runs
+mise run release:snapshot # every release archive into dist/, nothing published
 go run . # against your Freebox, on the host network
 ```
 
-A `v*` tag publishes `ghcr.io/nozil/freebox-tv` for linux/amd64 and linux/arm64.
+A `v*` tag publishes `ghcr.io/nozil/freebox-tv` for linux/amd64 and linux/arm64, and a GitHub
+release with native archives for Linux, macOS and Windows (amd64, arm64).
 
 ## License
 
