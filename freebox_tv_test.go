@@ -1,8 +1,13 @@
 package main
 
 import (
+	"context"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
 
 const sampleM3U = `#EXTM3U
@@ -117,5 +122,77 @@ func TestRender(t *testing.T) {
 		if !strings.Contains(string(doc), want) {
 			t.Errorf("guide lacks %q:\n%s", want, doc)
 		}
+	}
+}
+
+func TestOrderBouquet(t *testing.T) {
+	bq := []BouquetChannel{
+		{Number: 3, SubNumber: 1, UUID: "alsace"},
+		{Number: 3, UUID: "national"},
+		{Number: 903, UUID: "alsace"},
+		{Number: 3, SubNumber: 30, UUID: "only-sub"},
+		{Number: 2, UUID: "france2"},
+	}
+	orderBouquet(bq)
+	var got []string
+	seen := map[string]bool{}
+	for _, c := range bq {
+		if !seen[c.UUID] {
+			seen[c.UUID] = true
+			got = append(got, fmt.Sprintf("%d.%d %s", c.Number, c.SubNumber, c.UUID))
+		}
+	}
+	want := "2.0 france2,3.0 national,903.0 alsace,3.30 only-sub"
+	if strings.Join(got, ",") != want {
+		t.Errorf("got %s, want %s", strings.Join(got, ","), want)
+	}
+}
+
+func TestLogoIndex(t *testing.T) {
+	str := func(s string) *string { return &s }
+	closed := "2020-01-01"
+	idx := buildLogoIndex([]iptvChannel{
+		{ID: "France3.fr", Name: "France 3", Country: "FR"},
+		{ID: "TF1.fr", Name: "TF1", AltNames: []string{"TF 1"}, Country: "FR"},
+		{ID: "TF1.xx", Name: "TF1", Country: "XX"},
+		{ID: "Old.fr", Name: "Old", Country: "FR", Closed: &closed},
+	}, []iptvLogo{
+		{Channel: "France3.fr", Feed: str("National"), InUse: true, Tags: []string{"horizontal"}, Width: 2000, Format: "PNG", URL: "https://x/f3-wide.png"},
+		{Channel: "France3.fr", Feed: str("National"), InUse: true, Width: 960, Format: "PNG", URL: "https://x/f3.png"},
+		{Channel: "France3.fr", Feed: str("Alsace"), InUse: true, Width: 1387, Format: "SVG", URL: "https://upload.wikimedia.org/wikipedia/commons/2/2b/F3_Alsace.svg"},
+		{Channel: "France3.fr", Feed: str("Corse"), InUse: true, Width: 900, Format: "SVG", URL: "https://elsewhere/corse.svg"},
+		{Channel: "TF1.fr", InUse: true, Width: 300, Format: "JPEG", URL: "https://x/tf1-fr.jpg"},
+		{Channel: "TF1.fr", InUse: false, Width: 900, Format: "PNG", URL: "https://x/tf1-old.png"},
+		{Channel: "TF1.xx", InUse: true, Width: 999, Format: "PNG", URL: "https://x/tf1-xx.png"},
+		{Channel: "Old.fr", InUse: true, Width: 999, Format: "PNG", URL: "https://x/old.png"},
+	})
+	for name, want := range map[string]string{
+		"France 3":        "https://x/f3.png", // not the banner
+		"France 3 Alsace": "https://upload.wikimedia.org/wikipedia/commons/thumb/2/2b/F3_Alsace.svg/500px-F3_Alsace.svg.png",
+		"France 3 Corse":  "",                     // SVG outside Wikimedia
+		"TF1":             "https://x/tf1-fr.jpg", // French channel, logo in use
+		"TF 1":            "https://x/tf1-fr.jpg",
+		"Old":             "",
+	} {
+		if got := idx[normName(name)]; got != want {
+			t.Errorf("%s: got %q, want %q", name, got, want)
+		}
+	}
+}
+
+func TestLogoFor(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/ok.png" {
+			w.Header().Set("Content-Type", "image/png")
+			return
+		}
+		http.NotFound(w, r)
+	}))
+	defer srv.Close()
+	s := &LogoSource{HTTP: srv.Client(), fetched: time.Now(), checked: map[string]bool{},
+		index: map[string]string{"good": srv.URL + "/ok.png", "dead": srv.URL + "/gone.png"}}
+	got := s.For(context.Background(), []string{"Good", "Dead", "Unknown"})
+	if len(got) != 1 || got["good"] != srv.URL+"/ok.png" {
+		t.Errorf("got %v", got)
 	}
 }

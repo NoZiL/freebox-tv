@@ -4,6 +4,12 @@
 
 - French README (`README.fr.md`).
 - The image is also published on Docker Hub.
+- France 3 regions use their own Freebox numbers (902 to 926) instead of all sharing 3; only
+  the national France 3 is on 3.
+- Sharper channel logos from iptv-org's database where it has a working one (`LOGOS=iptv-org`,
+  the default); `LOGOS=freebox` keeps the box's 68x60 logos.
+- README screenshot.
+- The guide covers 7 days by default (`EPG_DAYS`, was 3); the Freebox serves about 8.
 
 ## v0.1.0 (2026-11-27)
 

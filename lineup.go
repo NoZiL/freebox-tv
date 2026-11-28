@@ -19,6 +19,8 @@ type LineupChannel struct {
 	Number int
 	Name   string
 	Logo   string // path under /img/, or empty
+	// Sharper logo from iptv-org; wins over Logo.
+	LogoURL string
 	// Freebox RTSP source; empty for fallback channels.
 	Namespace, Service, Flavour string
 	// External stream for channels the Freebox doesn't relay (TF1 and M6 groups).
@@ -72,6 +74,7 @@ type LineupBuilder struct {
 	// channels belong here: pay channels from public lists are pirated streams.
 	FallbackAllow map[string]bool
 	HTTP          *http.Client // for the fallback playlist and its streams
+	Logos         *LogoSource  // nil: Freebox logos only
 
 	mu      sync.RWMutex
 	current *Lineup
@@ -138,12 +141,7 @@ func (b *LineupBuilder) Refresh(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	sort.SliceStable(bouquet, func(i, j int) bool {
-		if bouquet[i].Number != bouquet[j].Number {
-			return bouquet[i].Number < bouquet[j].Number
-		}
-		return bouquet[i].SubNumber < bouquet[j].SubNumber
-	})
+	orderBouquet(bouquet)
 
 	var fallback map[string][]M3UEntry
 	if b.FallbackM3U != "" {
@@ -153,6 +151,17 @@ func (b *LineupBuilder) Refresh(ctx context.Context) error {
 		} else {
 			fallback = FallbackIndex(entries)
 		}
+	}
+
+	var logos map[string]string
+	if b.Logos != nil {
+		names := make([]string, 0, len(bouquet))
+		for _, bc := range bouquet {
+			if bc.Available {
+				names = append(names, info[bc.UUID].Name)
+			}
+		}
+		logos = b.Logos.For(ctx, names)
 	}
 
 	lineup := &Lineup{Info: info, BuiltAt: time.Now()}
@@ -168,6 +177,7 @@ func (b *LineupBuilder) Refresh(ctx context.Context) error {
 		if ch.Name == "" {
 			ch.Name = bc.UUID
 		}
+		ch.LogoURL = logos[normName(ch.Name)]
 		if ns, svc, fl, ok := pickStream(bc.Streams); ok {
 			ch.Namespace, ch.Service, ch.Flavour = ns, svc, fl
 		} else if len(bc.Streams) == 0 && b.FallbackAllow[normName(ch.Name)] {
@@ -185,6 +195,7 @@ func (b *LineupBuilder) Refresh(ctx context.Context) error {
 		seen[bc.UUID] = true
 		lineup.Channels = append(lineup.Channels, ch)
 	}
+	sort.SliceStable(lineup.Channels, func(i, j int) bool { return lineup.Channels[i].Number < lineup.Channels[j].Number })
 
 	b.mu.Lock()
 	b.current = lineup
@@ -199,6 +210,24 @@ func (b *LineupBuilder) Refresh(ctx context.Context) error {
 		slog.Warn("fallback channels without a live stream", "channels", missing)
 	}
 	return nil
+}
+
+// orderBouquet puts main entries (sub-number 0) before sub-numbered ones, each by number, so
+// the first entry kept per channel is its own number. The Freebox lists each France 3 region
+// twice, as 3.1 to 3.24 and on its own number (902 to 926): the region keeps 902 to 926 and
+// only the national France 3 stays on 3. A sub-numbered entry still counts when its channel
+// has no main number.
+func orderBouquet(bouquet []BouquetChannel) {
+	sort.SliceStable(bouquet, func(i, j int) bool {
+		a, b := bouquet[i], bouquet[j]
+		if (a.SubNumber == 0) != (b.SubNumber == 0) {
+			return a.SubNumber == 0
+		}
+		if a.Number != b.Number {
+			return a.Number < b.Number
+		}
+		return a.SubNumber < b.SubNumber
+	})
 }
 
 // DefaultFallbackChannels are the free-to-air TNT channels the Freebox doesn't relay.
@@ -233,7 +262,9 @@ func (l *Lineup) RenderM3U(baseURL string) string {
 	for _, c := range l.Channels {
 		esc := html.EscapeString
 		fmt.Fprintf(&b, `#EXTINF:-1 tvg-id="%s" tvg-name="%s" tvg-chno="%d"`, esc(c.UUID), esc(c.Name), c.Number)
-		if c.Logo != "" {
+		if c.LogoURL != "" {
+			fmt.Fprintf(&b, ` tvg-logo="%s"`, esc(c.LogoURL))
+		} else if c.Logo != "" {
 			fmt.Fprintf(&b, ` tvg-logo="%s/img/%s"`, baseURL, c.Logo)
 		}
 		fmt.Fprintf(&b, ` group-title="Freebox TV",%d - %s`+"\n", c.Number, c.Name)

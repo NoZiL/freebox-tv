@@ -11,6 +11,7 @@ build, actionlint, `goreleaser check`): the only list of checks, CI runs it. `go
 - `freebox.go` Freebox API client (429 backoff), image proxy
 - `lineup.go` channel list, stream choice, fallback merge, M3U render
 - `fallback.go` external M3U parsing, name matching, stream liveness
+- `logos.go` iptv-org logo index (daily), logo link checks
 - `epg.go` paced EPG fetch, XMLTV render
 - `stream.go` relay hub: one gortsplib session per channel, fan-out, linger
 - `main.go` config (env), HTTP routes, `healthcheck` subcommand for the image

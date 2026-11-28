@@ -2,6 +2,8 @@
 
 [English](README.md) · **Français**
 
+![TV en direct dans Jellyfin avec le guide Freebox](docs/guide.png)
+
 La TV Freebox dans Jellyfin (ou tout client qui accepte un tuner M3U et un guide XMLTV). Un
 petit conteneur (environ 11 Mo, environ 25 Mo de RAM) sur le même réseau local que la Freebox
 fournit :
@@ -9,7 +11,7 @@ fournit :
 | Point d'accès | Contenu |
 |---|---|
 | `/playlist.m3u` | Les chaînes que vous recevez, avec numéros, noms et logos Freebox, meilleure qualité uniquement (hd > auto > sd > ld) |
-| `/epg.xml` | Guide XMLTV construit depuis l'EPG de la Freebox (3 jours par défaut), lié au `tvg-id` de la playlist |
+| `/epg.xml` | Guide XMLTV construit depuis l'EPG de la Freebox (7 jours par défaut), lié au `tvg-id` de la playlist |
 | `/stream/<namespace>/<service>` | La chaîne en direct en MPEG-TS sur HTTP, relayée depuis le RTSP de la Freebox |
 | `/img/...` | Logos des chaînes et visuels des programmes, relayés depuis la Freebox |
 | `/status` | Nombre de chaînes, âge du guide, relais actifs et spectateurs (JSON) |
@@ -28,6 +30,21 @@ déballer ([gortsplib](https://github.com/bluenviron/gortsplib)). Pas de ffmpeg,
 remuxage, toutes les pistes audio et le télétexte sont conservés. Les spectateurs d'une même
 chaîne partagent une seule session RTSP, gardée 10 s après le départ du dernier pour que
 Jellyfin (qui sonde le flux puis le lit) ne l'ouvre pas deux fois.
+
+## Numéros et logos des chaînes
+
+Les chaînes gardent leur numéro Freebox. La Freebox liste chaque région de France 3 deux
+fois, en 3.1 à 3.24 et sur son propre numéro (902 à 926) : freebox-tv prend le numéro propre,
+seule France 3 nationale est donc sur le 3. Les régions ne diffèrent d'elle que pendant les
+journaux régionaux ; mettez la vôtre en favori dans Jellyfin (les favoris sont propres à
+chaque utilisateur).
+
+La Freebox ne fournit que des logos en 68x60, flous dans Jellyfin. Par défaut
+(`LOGOS=iptv-org`), freebox-tv cherche le nom des chaînes dans la base de chaînes
+d'[iptv-org](https://github.com/iptv-org/database), téléchargée une fois par jour, et prend son
+logo quand le lien répond (environ deux tiers des chaînes, régions de France 3 comprises). Les
+autres gardent le logo Freebox. `LOGOS=freebox` n'utilise que les logos Freebox, sans aucune
+requête extérieure.
 
 ## Groupes TF1 et M6
 
@@ -93,9 +110,10 @@ configuration passe par les mêmes variables d'environnement. Dans Jellyfin, ind
 | `BOUQUET_ID` | premier bouquet | Bouquet TV Freebox |
 | `FALLBACK_M3U` | non défini | Playlist pour les chaînes que la box ne relaie pas ; non défini désactive le secours |
 | `FALLBACK_CHANNELS` | `TF1,M6,W9,TMC,TFX,LCI,TF1 Séries Films,6ter` | Chaînes autorisées à l'utiliser, par nom Freebox |
-| `EPG_DAYS` | `3` | Jours de guide |
+| `LOGOS` | `iptv-org` | `iptv-org` : logos plus nets depuis la base d'iptv-org quand elle en a un qui fonctionne ; `freebox` : uniquement les logos 68x60 de la box |
+| `EPG_DAYS` | `7` | Jours de guide ; la box en fournit environ 8. Une reconstruction fait une requête par bloc de 2 h, soit environ 6 min pour 7 jours au rythme par défaut |
 | `EPG_PACING` | `4s` | Pause entre deux appels EPG ; la box répond 429 aux rafales |
-| `EPG_REFRESH` | `3h` | Intervalle de reconstruction du guide |
+| `EPG_REFRESH` | `3h` | Intervalle de reconstruction du guide ; chaque reconstruction fait glisser la fenêtre, les nouvelles heures arrivent à ce rythme |
 | `LINEUP_REFRESH` | `15m` | Intervalle de reconstruction de la liste des chaînes (et vérification du secours) |
 | `STREAM_LINGER` | `10s` | Durée pendant laquelle un relais reste ouvert après son dernier spectateur |
 | `LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error` |
@@ -107,6 +125,8 @@ configuration passe par les mêmes variables d'environnement. Dans Jellyfin, ind
   cela compte pour vous.
 - La Freebox sert un nombre limité de flux simultanés.
 - Seule l'API TV Freebox sans authentification est utilisée ; rien n'est appairé avec la box.
+- Avec `LOGOS=iptv-org`, freebox-tv télécharge chaque jour la base d'iptv-org (environ 14 Mo)
+  et vérifie chaque lien de logo, puis Jellyfin télécharge les logos depuis leurs hébergeurs.
 - Développé avec l'API Freebox OS v16 (Freebox Ultra).
 
 ## Développer

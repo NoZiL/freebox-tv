@@ -27,6 +27,7 @@ type config struct {
 	BouquetID     int
 	FallbackM3U   string
 	FallbackAllow string
+	Logos         string
 	EPGDays       int
 	EPGPacing     time.Duration
 	EPGRefresh    time.Duration
@@ -54,7 +55,7 @@ func loadConfig() (config, error) {
 		key string
 		def string
 		dst *int
-	}{{"BOUQUET_ID", "0", &c.BouquetID}, {"EPG_DAYS", "3", &c.EPGDays}}
+	}{{"BOUQUET_ID", "0", &c.BouquetID}, {"EPG_DAYS", "7", &c.EPGDays}}
 	for _, i := range ints {
 		if *i.dst, err = strconv.Atoi(env(i.key, i.def)); err != nil {
 			return c, fmt.Errorf("%s: %w", i.key, err)
@@ -74,6 +75,11 @@ func loadConfig() (config, error) {
 		if *d.dst, err = time.ParseDuration(env(d.key, d.def)); err != nil {
 			return c, fmt.Errorf("%s: %w", d.key, err)
 		}
+	}
+	switch c.Logos = env("LOGOS", "iptv-org"); c.Logos {
+	case "iptv-org", "freebox":
+	default:
+		return c, fmt.Errorf("LOGOS: %q, want iptv-org or freebox", c.Logos)
 	}
 	if err := c.LogLevel.UnmarshalText([]byte(env("LOG_LEVEL", "info"))); err != nil {
 		return c, fmt.Errorf("LOG_LEVEL: %w", err)
@@ -195,6 +201,9 @@ func main() {
 
 	fb := &Freebox{Host: cfg.FreeboxHost, HTTP: &http.Client{Timeout: 20 * time.Second}}
 	lineups := &LineupBuilder{FB: fb, BouquetID: cfg.BouquetID, FallbackM3U: cfg.FallbackM3U, FallbackAllow: ParseAllow(cfg.FallbackAllow), HTTP: &http.Client{Timeout: 20 * time.Second}}
+	if cfg.Logos == "iptv-org" {
+		lineups.Logos = &LogoSource{HTTP: &http.Client{Timeout: 2 * time.Minute}} // two JSON files, about 14 MB
+	}
 	guide := &Guide{FB: fb, Lineup: lineups, Days: cfg.EPGDays, Pacing: cfg.EPGPacing, Refresh: cfg.EPGRefresh}
 	hub := &Hub{FreeboxHost: cfg.FreeboxHost, Linger: cfg.StreamLinger}
 

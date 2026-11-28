@@ -2,13 +2,15 @@
 
 **English** · [Français](README.fr.md)
 
+![Jellyfin Live TV with the Freebox guide](docs/guide.png)
+
 Freebox TV in Jellyfin (or any client that takes an M3U tuner and an XMLTV guide). One small
 container (about 11 MB, about 25 MB of RAM) on the same LAN as the Freebox serves:
 
 | Endpoint | What |
 |---|---|
 | `/playlist.m3u` | Channels you can watch, with Freebox numbers, names and logos, best quality only (hd > auto > sd > ld) |
-| `/epg.xml` | XMLTV guide built from the Freebox's own EPG (3 days by default), keyed to the playlist's `tvg-id` |
+| `/epg.xml` | XMLTV guide built from the Freebox's own EPG (7 days by default), keyed to the playlist's `tvg-id` |
 | `/stream/<namespace>/<service>` | Live channel as HTTP MPEG-TS, relayed from the Freebox's RTSP |
 | `/img/...` | Channel logos and programme pictures, proxied from the Freebox |
 | `/status` | Lineup size, guide age, running relays and viewers (JSON) |
@@ -26,6 +28,19 @@ The box sends MPEG-TS inside RTP (payload type 33, RFC 2250), so the relay only 
 ([gortsplib](https://github.com/bluenviron/gortsplib)): no ffmpeg, no remux, every audio track and
 the teletext kept. Viewers of the same channel share one RTSP session, kept 10 s after the
 last one leaves so Jellyfin's probe-then-play doesn't open it twice.
+
+## Channel numbers and logos
+
+Channels keep their Freebox numbers. The Freebox lists each France 3 region twice, as 3.1 to
+3.24 and on its own number (902 to 926): freebox-tv uses the own number, so only the national
+France 3 is on 3. The regions differ from it only during the local news; mark yours as a
+favourite in Jellyfin (favourites are per user).
+
+The Freebox only serves 68x60 logos, blurry in Jellyfin. By default (`LOGOS=iptv-org`),
+freebox-tv matches channel names against [iptv-org](https://github.com/iptv-org/database)'s
+channel database, downloaded once a day, and uses its logo when the link answers (about two
+thirds of the channels, the France 3 regions included). The others keep the Freebox logo.
+`LOGOS=freebox` uses the Freebox logos only, with no outside requests.
 
 ## TF1 and M6 groups
 
@@ -89,9 +104,10 @@ variables. Point Jellyfin at `http://<that machine>:8765/playlist.m3u` and `/epg
 | `BOUQUET_ID` | first bouquet | Freebox TV bouquet |
 | `FALLBACK_M3U` | unset | Playlist for channels the box doesn't relay; unset disables the fallback |
 | `FALLBACK_CHANNELS` | `TF1,M6,W9,TMC,TFX,LCI,TF1 Séries Films,6ter` | Channels allowed to use it, by Freebox name |
-| `EPG_DAYS` | `3` | Days of guide |
+| `LOGOS` | `iptv-org` | `iptv-org`: sharper logos from iptv-org's database where it has a working one; `freebox`: the box's 68x60 logos only |
+| `EPG_DAYS` | `7` | Days of guide; the box serves about 8. A rebuild makes one request per 2 h block, so 7 days take about 6 min at the default pacing |
 | `EPG_PACING` | `4s` | Pause between EPG calls; the box answers 429 to bursts |
-| `EPG_REFRESH` | `3h` | Guide rebuild interval |
+| `EPG_REFRESH` | `3h` | Guide rebuild interval; each rebuild slides the window, so new hours appear at this pace |
 | `LINEUP_REFRESH` | `15m` | Channel list (and fallback check) rebuild interval |
 | `STREAM_LINGER` | `10s` | How long a relay stays open after its last viewer |
 | `LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error` |
@@ -102,6 +118,8 @@ variables. Point Jellyfin at `http://<that machine>:8765/playlist.m3u` and `/epg
   own LAN service, but bind `LISTEN_ADDR` to a specific address if that matters to you.
 - The Freebox serves a limited number of simultaneous streams.
 - Only the unauthenticated Freebox TV API is used; nothing is paired with the box.
+- With `LOGOS=iptv-org`, freebox-tv downloads iptv-org's database (about 14 MB) daily and
+  checks each logo link, and Jellyfin downloads the logos from their hosts.
 - Built against Freebox OS API v16 (Freebox Ultra).
 
 ## Develop

@@ -205,7 +205,9 @@ func renderXMLTV(l *Lineup, progs map[progKey]Programme) ([]byte, error) {
 	doc := xmltvDoc{Generator: "freebox-tv"}
 	for _, c := range l.Channels {
 		ch := xmltvChannel{ID: c.UUID, DisplayName: c.Name}
-		if c.Logo != "" {
+		if c.LogoURL != "" {
+			ch.Icon = &xmltvIcon{Src: c.LogoURL}
+		} else if c.Logo != "" {
 			ch.Icon = &xmltvIcon{Src: baseURLMarker + "/img/" + c.Logo}
 		}
 		doc.Channels = append(doc.Channels, ch)
