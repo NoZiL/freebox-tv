@@ -1,5 +1,7 @@
 # freebox-tv
 
+**English** · [Français](README.fr.md)
+
 Freebox TV in Jellyfin (or any client that takes an M3U tuner and an XMLTV guide). One small
 container (about 11 MB, about 25 MB of RAM) on the same LAN as the Freebox serves:
 
@@ -111,7 +113,8 @@ mise run release:snapshot # every release archive into dist/, nothing published
 go run . # against your Freebox, on the host network
 ```
 
-A `v*` tag publishes `ghcr.io/nozil/freebox-tv` for linux/amd64 and linux/arm64, and a GitHub
+A `v*` tag publishes `ghcr.io/nozil/freebox-tv` (mirrored on Docker Hub) for linux/amd64 and
+linux/arm64, and a GitHub
 release with native archives for Linux, macOS and Windows (amd64, arm64).
 
 ## License

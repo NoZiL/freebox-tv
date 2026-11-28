@@ -20,10 +20,18 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      # Docker Hub mirror, for discovery (ghcr.io has no search; Unraid's app store searches Docker Hub).
+      # Repo variable DOCKERHUB_USERNAME, repo secret DOCKERHUB_TOKEN (read/write/delete scope).
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          username: ${{ vars.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
       - id: meta
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
-          images: ghcr.io/${{ github.repository_owner }}/freebox-tv
+          images: |
+            ghcr.io/${{ github.repository_owner }}/freebox-tv
+            docker.io/${{ vars.DOCKERHUB_USERNAME }}/freebox-tv
           tags: |
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
@@ -38,6 +46,14 @@ jobs:
           build-args: VERSION=${{ github.ref_name }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+      # the Docker Hub page shows the README; relative links become GitHub links
+      - uses: peter-evans/dockerhub-description@1b9a80c056b620d92cedb9d9b5a223409c68ddfa # v5.0.0
+        with:
+          username: ${{ vars.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+          repository: ${{ vars.DOCKERHUB_USERNAME }}/freebox-tv
+          short-description: "Freebox TV in Jellyfin: M3U lineup, XMLTV guide and UDP RTSP to HTTP relay"
+          enable-url-completion: true
 
   binaries:
     # GoReleaser (.goreleaser.yaml) creates the GitHub release and attaches the archives

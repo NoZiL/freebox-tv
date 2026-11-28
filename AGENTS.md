@@ -1,11 +1,11 @@
 # Agent guide: freebox-tv
 
 Freebox TV for Jellyfin: M3U lineup, XMLTV guide, RTSP (UDP) to HTTP MPEG-TS relay. One Go
-package at the root; user docs in `README.md`.
+package at the root; user docs in `README.md`, translated in `README.fr.md` (change both together).
 
 ## Commands
-`mise install` (go, actionlint), then `mise run check` (fmt, vet, `go test -race`, build,
-actionlint): the only list of checks, CI runs it. `go run .` needs host networking and a Freebox on the LAN.
+`mise install` (go, actionlint, goreleaser), then `mise run check` (fmt, vet, `go test -race`,
+build, actionlint, `goreleaser check`): the only list of checks, CI runs it. `go run .` needs host networking and a Freebox on the LAN.
 
 ## Files
 - `freebox.go` Freebox API client (429 backoff), image proxy
