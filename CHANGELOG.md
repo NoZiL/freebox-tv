@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## v0.2.0 (2026-11-29)
+
 - French README (`README.fr.md`).
 - The image is also published on Docker Hub.
 - France 3 regions use their own Freebox numbers (902 to 926) instead of all sharing 3; only
